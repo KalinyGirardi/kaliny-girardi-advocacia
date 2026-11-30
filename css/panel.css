@@ -153,3 +153,13 @@ body.kg-loading .empty:after,body.kg-loading .fa-empty:after{content:'Carregando
 #finSnack{animation:kgSnack .22s cubic-bezier(.16,1,.3,1);border-left:3px solid var(--gold);box-shadow:0 18px 40px -18px rgba(0,0,0,.5)}
 @keyframes kgSnack{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#finSnack{animation:none}}
+
+/* Celular: cabeçalhos com vários botões quebram linha (ex.: "+ Novo lançamento" no Financeiro ficava cortado)
+   e a grade de horários de atendimento cabe na tela (dia + ativo; horários em duas colunas). */
+@media (max-width: 700px) {
+  .d-panel-head { flex-wrap: wrap; gap: 10px; }
+  .d-panel-head > :first-child { flex: 1 1 100%; }
+  .schedule-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .schedule-row .day-check { justify-content: flex-end; }
+  .schedule-row input[type=time] { min-width: 0; }
+}
