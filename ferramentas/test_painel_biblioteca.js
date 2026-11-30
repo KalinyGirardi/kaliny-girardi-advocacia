@@ -1,0 +1,51 @@
+// Teste independente (sem o simulador antigo): painel com servidor falso "vazio" + Biblioteca jurídica.
+const {chromium,devices}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
+const SITE=process.argv[2],OUT=process.argv[3]||'.';
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml'};
+const web=http.createServer((req,res)=>{let p=decodeURIComponent(req.url.split('?')[0]);if(p.endsWith('/'))p+='index.html';const f=path.join(SITE,p);if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(res)});
+async function page(browser,opts){const ctx=await browser.newContext(opts);
+  await ctx.addInitScript(()=>{sessionStorage.setItem('kaliny_v19_session',JSON.stringify({id:'usr_kaliny',name:'Kaliny Girardi',email:'adm@example.com',role:'Administradora',loginAt:new Date().toISOString(),expiresAt:new Date(Date.now()+36e5).toISOString(),token:'t-teste',mode:'server'}))});
+  const p=await ctx.newPage();p.errors=[];p.on('pageerror',e=>p.errors.push(String(e)));p.on('dialog',d=>d.accept());
+  await p.route(/script\.google(usercontent)?\.com/,async route=>{const u=new URL(route.request().url());const a=u.searchParams.get('action')||'';const cb=u.searchParams.get('callback');
+    const j=a==='syncPull'?{ok:true,items:[]}:a==='clientList'?{ok:true,clients:[]}:a==='agendaGoogleList'?{ok:true,events:[]}:a==='teamList'?{ok:true,users:[]}:a==='officeProfile'?{ok:true,profile:{}}:a==='systemStatus'?{ok:true,version:'teste'}:{ok:true,items:[],results:[]};
+    await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Content-Type':cb?'text/javascript':'application/json'},body:cb?`${cb}(${JSON.stringify(j)})`:JSON.stringify(j)})});
+  await p.route(/googletagmanager|instagram|fonts\.g/,r=>r.abort());
+  await p.goto(B+'/dashboard.html');await p.waitForFunction(()=>window.kalinyLibrary&&window.kalinySync,null,{timeout:20000});return p}
+let B;
+(async()=>{await new Promise(r=>web.listen(0,r));B='http://127.0.0.1:'+web.address().port;const browser=await chromium.launch();const pc=await page(browser,{viewport:{width:1440,height:900}});
+  // todas as páginas abrem sem erro
+  const pages=await pc.evaluate(()=>[...document.querySelectorAll('.dash-side .dash-nav button[data-page]')].filter(b=>b.offsetHeight).map(b=>b.dataset.page));
+  for(const pg of pages){await pc.evaluate(p=>document.querySelector('.dash-side .dash-nav button[data-page="'+p+'"]').click(),pg);await pc.waitForTimeout(250);assert.ok(await pc.evaluate(p=>document.getElementById('page-'+p).classList.contains('active'),pg),pg)}
+  assert.equal(pc.errors.length,0,pc.errors.join('\n'));console.log('✓ Todas as '+pages.length+' páginas do painel abrem sem erro: '+pages.join(', '));
+  const Q=async q=>{await pc.fill('#lbQ',q);await pc.waitForTimeout(350);await pc.waitForFunction(()=>!/Procurando/.test(document.getElementById('lbBody').innerText),null,{timeout:30000});return (await pc.evaluate(()=>document.getElementById('lbBody').innerText)).replace(/\s+/g,' ')};
+  await pc.evaluate(()=>document.querySelector('.dash-side [data-page="library"]').click());await pc.waitForSelector('#libApp .lb-card');
+  assert.equal(await pc.$$eval('#libApp [data-lb-law]',b=>b.length),32);assert.equal(await pc.$$eval('#libApp [data-lb-trib]',b=>b.length),4);
+  await pc.screenshot({path:OUT+'/biblioteca.png'});console.log('✓ Biblioteca abre com 32 leis e 4 tribunais');
+  let t=await Q('art 300 cpc');assert.match(t,/CPC — Código de Processo Civil.*Art\. 300 A tutela de urgência será concedida/);
+  await pc.click('#lbBody [data-lb-copy]');await pc.waitForTimeout(150);let c=await pc.evaluate(()=>window.__lbLastCopy);assert.match(c,/^Código de Processo Civil \(Lei nº 13\.105\/2015\), art\. 300:\n“A tutela de urgência/);
+  console.log('✓ "art 300 cpc" acha o artigo e copia: '+c.split('\n')[0]);
+  t=await Q('art. 1.694 do código civil');assert.match(t,/Art\. 1\.694 Podem os parentes/);
+  t=await Q('art 5 adct');assert.match(t,/Art\. 5º/);await pc.click('#lbBody [data-lb-copy]');await pc.waitForTimeout(100);assert.match(await pc.evaluate(()=>window.__lbLastCopy),/^Ato das Disposições Constitucionais Transitórias \(ADCT\), art\. 5º:/);
+  t=await Q('art 2 lei 11.804');assert.match(t,/Alimentos Gravídicos/);
+  console.log('✓ Artigo com ponto de milhar, ADCT e lei pelo número (11.804)');
+  t=await Q('súmula 533 stj');assert.match(t,/Súmula 533.*falta disciplinar/);await pc.click('#lbBody [data-lb-jcopy]');await pc.waitForTimeout(100);assert.match(await pc.evaluate(()=>window.__lbLastCopy),/^Súmula 533 do STJ: “Para o reconhecimento/);
+  t=await Q('sv 13');assert.match(t,/Súmula vinculante 13.*nomeação de cônjuge/);
+  t=await Q('tema 1000 stj');assert.match(t,/Tema repetitivo 1000.*multa cominatória/i);
+  t=await Q('tema 1 stf');assert.match(t,/Tema de repercussão geral 1.*PIS/);
+  t=await Q('puil 1');assert.match(t,/aposentadoria por invalidez/);
+  console.log('✓ Súmula, vinculante, repetitivo, repercussão geral e PUIL pelo número, com cópia citada');
+  t=await Q('alimentos gravidicos');assert.match(t,/\d+ resultados?/);assert.match(t,/Lei 11\.804\/08/);
+  await pc.click('#libApp [data-lb-area="previdenciario"]');t=await Q('salario-maternidade');assert.match(t,/Lei 8\.213\/91/);assert.ok(!/Código Civil ·/.test(t),'filtro de área');
+  console.log('✓ Busca por palavras (sem acento) e filtro de área');
+  await pc.click('#libApp [data-lb-area=""]');await pc.fill('#lbQ','');await pc.waitForTimeout(350);await pc.click('#libApp [data-lb-law="cc"]');await pc.waitForSelector('#lb-a-1694');
+  await pc.fill('#lbGo','1.694');await pc.click('#libApp [data-lb-go]');await pc.waitForTimeout(800);assert.ok(await pc.evaluate(()=>{const r=document.getElementById('lb-a-1694').getBoundingClientRect();return r.top>-5&&r.top<innerHeight}),'pula para o art. 1.694');
+  assert.match(await pc.textContent('#libApp'),/DIREITO DE FAMÍLIA/i);await pc.screenshot({path:OUT+'/lei.png'});console.log('✓ Lei aberta com títulos/capítulos e "Ir para o art." 1.694');
+  await pc.evaluate(()=>document.querySelector('.dash-side [data-page="overview"]').click());await pc.keyboard.press('Control+k');await pc.waitForSelector('#gsQ');await pc.fill('#gsQ','usucapião');await pc.waitForTimeout(80);
+  assert.match(await pc.textContent('#gsRes'),/Biblioteca jurídica/);await pc.locator('#gsRes .gs-it').last().click();await pc.waitForFunction(()=>/resultado/.test((document.getElementById('lbBody')||{}).innerText||''),null,{timeout:30000});
+  assert.match(await pc.evaluate(()=>document.getElementById('lbBody').innerText),/Código Civil/);console.log('✓ Ctrl+K "usucapião" → Biblioteca já com os resultados');
+  assert.equal(pc.errors.length,0,pc.errors.join('\n'));
+  const ph=await page(browser,{...devices['iPhone 13']});await ph.evaluate(()=>document.querySelector('[data-page="library"]').click());await ph.waitForSelector('#libApp .lb-card');await ph.fill('#lbQ','art 1.829 cc');await ph.waitForTimeout(700);
+  assert.ok(await ph.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sem rolagem lateral');assert.equal(await ph.evaluate(()=>[...document.querySelectorAll('#libApp *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).length),0,'nada cortado');
+  await ph.screenshot({path:OUT+'/biblioteca-iphone.png'});assert.equal(ph.errors.length,0,ph.errors.join('\n'));console.log('✓ Celular sem rolagem lateral');
+  console.log('TODOS OS TESTES DA BIBLIOTECA PASSARAM');await browser.close();web.close();
+})().catch(e=>{console.error('FALHOU:',e);process.exit(1)});
