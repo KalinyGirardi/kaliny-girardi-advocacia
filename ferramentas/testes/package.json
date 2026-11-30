@@ -1,0 +1,1 @@
+{ "name": "kaliny-testes", "private": true, "description": "Suíte de testes do site e do painel (sem segredos).", "devDependencies": { "@google/clasp": "3.4.1", "axe-core": "4.10.2" } }
