@@ -3,8 +3,8 @@
  "short_name": "Kaliny Girardi",
  "start_url": "/",
  "display": "browser",
- "background_color": "#f7f1eb",
- "theme_color": "#5a3b2b",
+ "background_color": "#F6F1EB",
+ "theme_color": "#F6F1EB",
  "icons": [
   {
    "src": "/assets/icons/icon-192.png",

@@ -1,0 +1,86 @@
+/* Identidade 2026 — monograma KG, creme e rosé (visual claro).
+   Camada carregada por último: troca as cores pela raiz e clareia as seções que eram escuras.
+   Contrastes (sobre o creme #F6F1EB): texto #3D2B22 11,9:1 · rosé-texto #7E5240 5,9:1 · botão #8E5F48 com texto creme 4,8:1.
+   O rosé do logo (#D3AE94) é só decorativo (linhas, monograma, estampa) — nunca texto. */
+:root{
+  --creme:#F6F1EB;--creme-2:#EFE6DC;--rose:#D3AE94;--rose-suave:#EBD9CB;--rose-medio:#B98A70;--rose-texto:#7E5240;--botao:#8E5F48;--botao-hover:#7E5240;--tinta:#3D2B22;--tinta-2:#5F4D42;--tinta-3:#6B574B;
+  --espresso:var(--botao);--espresso-2:var(--botao-hover);--brown:#6E4636;--brown-dark:var(--tinta);--brown-soft:var(--rose-texto);
+  --gold:var(--rose);--gold-2:var(--rose-medio);--gold-soft:var(--rose-suave);--champagne:var(--creme-2);
+  --ivory:var(--creme);--cream:var(--creme);--stone:var(--creme-2);--line:#E4D3C5;--line-dark:rgba(61,43,34,.12);
+  --ink:var(--tinta);--muted:var(--tinta-2);--muted-light:var(--tinta-3);--gold-text:var(--rose-texto);--gold-text-sm:var(--rose-texto);
+  --estampa:url('../assets/marca/estampa.svg');
+}
+html{background:var(--creme)}
+.btn.primary:hover,.navlinks .nav-cta:hover{background:var(--botao-hover)!important;border-color:var(--botao-hover)!important}
+.btn.gold{background:var(--botao);border-color:var(--botao);color:var(--creme)}
+.btn.gold:hover{background:var(--botao-hover);border-color:var(--botao-hover)}
+.eyebrow,.eyebrow.light{color:var(--rose-texto)}
+
+/* marca no topo e no rodapé */
+.brand img{background:none!important;border-radius:0!important;object-fit:contain}
+
+/* faixa de valores: rosé suave */
+.marquee{background:var(--rose-suave);color:var(--tinta);border-color:var(--rose)}
+.marquee:before{background:linear-gradient(90deg,var(--rose-suave),transparent)}.marquee:after{background:linear-gradient(-90deg,var(--rose-suave),transparent)}
+.marquee a,.marquee span{color:var(--tinta)!important}.marquee a:hover{color:var(--botao)!important}.marquee i{color:var(--rose-medio)!important}
+
+/* áreas: ao passar o mouse, o cartão fica rosé suave com texto escuro */
+.area:before{background:var(--rose-suave)}
+.area:hover .num,.area:focus-within .num{color:var(--rose-texto)!important}
+.area:hover h3 a,.area:focus-within h3 a{color:var(--tinta)}
+.area:hover p,.area:focus-within p{color:var(--tinta-2)!important}
+.area:hover .more,.area:focus-within .more{color:var(--rose-texto)!important}
+
+/* "Qual é o seu caso?": creme com a estampa do monograma */
+.guide{background:var(--creme-2) var(--estampa) 0 0/220px 220px;color:var(--tinta)}
+.guide:before{background:linear-gradient(90deg,var(--creme-2) 0%,rgba(239,230,220,.86) 45%,rgba(239,230,220,.55) 100%)}
+.guide h2{color:var(--tinta)!important}.guide h2 em{color:var(--botao)}
+.guide-intro p{color:var(--tinta-2)}
+.guide .eyebrow{color:var(--rose-texto)}
+.guide-steps li{color:var(--tinta-3)}
+.guide-steps li:before{border-color:var(--rose)}
+.guide-steps li.on{color:var(--tinta)}.guide-steps li.on:before{background:var(--botao);border-color:var(--botao);color:var(--creme)}
+.guide-steps li.done{color:var(--rose-texto)}.guide-steps li.done:before{border-color:var(--rose-medio);color:var(--rose-texto)}
+.guide-card{background:#fff;box-shadow:0 30px 70px -40px rgba(94,64,51,.35)}
+.guide-card:before{border-color:var(--rose)}
+.guide-count{color:var(--rose-texto)}
+.guide-options button.on{background:var(--botao);border-color:var(--botao)}
+
+/* chamada final: foto com véu creme e texto escuro */
+.cta{background:linear-gradient(100deg,rgba(246,241,235,.97) 0%,rgba(246,241,235,.93) 55%,rgba(246,241,235,.78) 100%),url('../assets/kaliny-office.jpg') center 30%/cover!important}
+.cta h2{color:var(--tinta)!important}
+.cta p{color:var(--tinta-2)!important}
+.cta .btn.ghost{border-color:var(--botao);color:var(--tinta)}
+.cta .btn.ghost:hover{background:var(--botao);color:var(--creme);border-color:var(--botao)}
+.cta-slots{border-top-color:var(--rose)}
+.cta-slots-head small{color:var(--tinta-3)}
+.cta-slots-list .slot{background:#fff;border-color:var(--line);color:var(--tinta)}
+.cta-slots-list .slot small{color:var(--tinta-3)}
+.cta-slots-list .slot:hover,.cta-slots-list .slot:focus-visible{background:var(--botao);border-color:var(--botao);color:var(--creme)}
+.cta-slots-list .slot:hover small{color:var(--creme)}
+.cta-slots-list .slot-loading{color:var(--tinta-3)}
+.slot:hover,.slot:focus-visible{background:var(--botao);color:var(--creme)}
+
+/* rodapé claro, com o monograma */
+footer{background:var(--creme-2)!important;color:var(--tinta)!important}
+footer:before{background:linear-gradient(90deg,transparent,var(--rose),transparent);opacity:1}
+footer .footer-brand>img{display:block!important;width:72px!important;height:72px!important;margin:0 0 14px!important}
+footer .footer-brand h3{color:var(--tinta)!important}
+footer .footer-brand h3 small{color:var(--rose-texto)!important}
+footer .footer-brand p,footer .footer-grid p{color:var(--tinta-2)!important}
+footer h4{color:var(--rose-texto)!important}
+footer a{color:var(--tinta)!important;opacity:1}
+footer a:hover{color:var(--botao)!important}
+footer .footer-bottom,footer .copy,footer small{color:var(--tinta-3)!important}
+footer [class*="bottom"],footer .footer-bottom{border-top-color:rgba(61,43,34,.14)!important}
+
+/* valores (se aparecerem em alguma página) */
+.values{background:var(--creme-2)!important;color:var(--tinta)}
+.values:before{background:none}
+.value-item strong{color:var(--tinta)!important}
+
+@media (prefers-reduced-motion: reduce){.guide{background-attachment:scroll}}
+
+/* páginas das áreas: números dos passos em rosé-texto (o rosé do logo é só decorativo) e fundos alternados em creme */
+.ap-steps b,.service-steps b{color:var(--rose-texto)!important}
+.ap-sec[style*="#fff8f1"]{background:var(--creme-2)!important}

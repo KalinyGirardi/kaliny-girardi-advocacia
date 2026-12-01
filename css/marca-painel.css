@@ -1,0 +1,50 @@
+/* Identidade 2026 — painel e login no visual claro (creme e rosé). Carregado depois do panel.css.
+   Mesma paleta do site (css/marca.css): texto #3D2B22, rosé-texto #7E5240, botão #8E5F48; rosé do logo só decorativo. */
+:root{
+  --creme:#F6F1EB;--creme-2:#EFE6DC;--rose:#D3AE94;--rose-suave:#EBD9CB;--rose-medio:#B98A70;--rose-texto:#7E5240;--botao:#8E5F48;--botao-hover:#7E5240;--tinta:#3D2B22;--tinta-2:#5F4D42;
+  --espresso:var(--botao);--espresso-2:var(--botao-hover);--brown:var(--botao-hover);--brown-dark:var(--tinta);--brown-soft:var(--rose-texto);
+  --gold:var(--rose);--gold-2:var(--rose-medio);--gold-soft:var(--rose-suave);--champagne:var(--creme-2);
+  --ivory:var(--creme);--cream:var(--creme);--stone:var(--creme-2);--line:#E4D3C5;--ink:var(--tinta);--muted:var(--tinta-2);--muted-light:#6B574B;
+  --p-shadow:0 1px 2px rgba(94,64,51,.05),0 10px 30px -18px rgba(94,64,51,.25);
+}
+body{background:var(--creme)}
+/* menu lateral claro */
+.dash-side{background:var(--creme-2) url('../assets/marca/estampa.svg') 0 0/200px 200px!important;border-right:1px solid var(--line)!important}
+.dash-side:before{content:'';position:absolute;inset:0;background:rgba(239,230,220,.9);pointer-events:none}
+.dash-side>*{position:relative}
+.dash-side .side-brand{border-bottom-color:var(--line)!important}
+.side-brand strong{color:var(--tinta)!important}
+.side-brand small{color:var(--rose-texto)!important}
+.side-brand img,.mobile-brand img{background:none!important;border-radius:0!important;box-shadow:none!important;object-fit:contain}
+.dash-nav .label{color:var(--rose-texto)!important;opacity:1!important}
+.dash-nav button{color:var(--tinta-2)!important}
+.dash-nav button:hover{background:rgba(211,174,148,.2)!important;color:var(--tinta)!important}
+.dash-nav button.active{background:var(--rose-suave)!important;color:var(--tinta)!important}
+.dash-nav button.active:before{background:var(--botao)!important}
+/* celular: gaveta e topo claros */
+.mobile-drawer{background:var(--creme-2)!important}
+.mobile-drawer .dash-nav .label{color:var(--rose-texto)!important}
+.mobile-drawer .dash-nav button{color:var(--tinta)!important}
+.mobile-drawer .mobile-brand strong,.mobile-drawer strong{color:var(--tinta)!important}
+.mobile-drawer small{color:var(--rose-texto)!important}
+.mobile-header{background:var(--creme)!important;border-bottom-color:var(--line)!important}
+.mobile-brand strong{color:var(--tinta)!important}.mobile-brand small{color:var(--rose-texto)!important}
+.mobile-overlay{background:rgba(61,43,34,.28)!important}
+/* botões */
+.d-btn{background:var(--botao);color:var(--creme)}
+.d-btn:hover{background:var(--botao-hover)}
+.d-btn.light{background:#fff!important;color:var(--tinta)!important;border:1px solid var(--line)}
+.d-btn.light:hover{background:var(--creme-2)!important}
+/* login: foto com véu creme e texto escuro */
+.login-art{background:linear-gradient(180deg,rgba(246,241,235,.05) 0%,rgba(246,241,235,.5) 45%,rgba(246,241,235,.96) 100%),url('../assets/kaliny-office.webp') center 30%/cover!important}
+.login-art:after{border-color:var(--rose)!important}
+.login-art small{color:var(--rose-texto)!important}
+.login-art blockquote{color:var(--tinta)!important}
+.login-art blockquote em{color:var(--botao)!important}
+.login-motto{color:var(--rose-texto)!important}
+/* gaveta do celular: as regras antigas ficam em <style> dentro do painel; o prefixo "html body" garante a prioridade */
+html body .mobile-drawer .dash-nav .label{color:var(--rose-texto)!important}
+html body .mobile-drawer .dash-nav button,html body .mobile-drawer .dash-nav button span{color:var(--tinta)!important}
+html body .mobile-drawer .dash-nav button.active{background:var(--rose-suave)!important;color:var(--tinta)!important}
+html body .mobile-drawer .dash-nav button.active span{color:var(--tinta)!important}
+html body .mobile-drawer .dash-nav button:hover{background:rgba(211,174,148,.2)!important}
