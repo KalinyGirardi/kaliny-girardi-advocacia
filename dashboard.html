@@ -1487,7 +1487,7 @@ window.openContractEditor=window.openContractEditor||openContractEditor;
    Regras: vence a alteração mais recente (updatedAt); exclusões viram marcação (deletedAt);
    resposta vazia ou com erro do servidor nunca apaga dados deste navegador. */
 (function(){
-  const VERSION='V145.80';
+  const VERSION='V145.81';
   const META_KEY='kaliny_sync_meta_v1';
   const COLLECTIONS=['processes','finance','notes','calcHistory','previdenciario','documents','tasks','agenda'];
   const IS_COLLAB=(typeof session!=='undefined'&&session&&session.role==='colaboradora'),COLLAB_PUSH=new Set(['finance','tasks']);let warnedForbidden=false;
@@ -3055,6 +3055,18 @@ ${edit?(f.installmentLabel?`<p class="muted" style="font-size:13px">Parte de um 
   let snackT=null;function snack(msg,undo){let el=document.getElementById('cpSnack');if(!el){el=document.createElement('div');el.id='cpSnack';document.body.appendChild(el)}el.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button">Desfazer</button>':''}`;el.style.display='flex';if(undo)el.querySelector('button').onclick=()=>{undo();el.style.display='none'};clearTimeout(snackT);snackT=setTimeout(()=>el.style.display='none',6000)}
 
   // ---------- CLIENTES ----------
+  // V145.81: com quem cada cliente está compartilhado (mesma regra que o servidor usa para mostrar os casos à parceira)
+  const firstName=n=>String(n||'').trim().split(/\s+/)[0]||String(n||'');
+  function partnersList(){if(typeof session!=='undefined'&&session&&session.role==='colaboradora')return [];try{return window.kalinyPartners&&window.kalinyPartners.team?window.kalinyPartners.team():[]}catch(e){return []}}
+  function sharedMap(){
+    const m=new Map(),PT=partnersList();if(!PT.length)return m;const names={};PT.forEach(x=>names[lower(x.email)]=x.name||x.email);
+    const add=(cid,email,why)=>{const e=lower(email);if(!cid||!names[e])return;const k=String(cid);const o=m.get(k)||{};(o[e]=o[e]||{name:names[e],why:new Set()}).why.add(why);m.set(k,o)};
+    (data.clients||[]).forEach(c=>{if(!c)return;(Array.isArray(c.team)?c.team:[]).forEach(e=>add(c.id,e,'está na equipe do cliente'));(Array.isArray(c.finShare)?c.finShare:[]).forEach(e=>add(c.id,e,'financeiro liberado para ela'))});
+    (data.finance||[]).forEach(f=>{if(f&&!f.deletedAt&&f.collab&&f.collab.email&&lower(f.type||'receita')!=='despesa')add(f.clientId,f.collab.email,'lançamento com comissão dela')});
+    (data.processes||[]).forEach(p=>{if(p&&!p.deletedAt&&p.collabEmail)add(p.clientId,p.collabEmail,'processo sob responsabilidade dela')});
+    (data.tasks||[]).forEach(t=>{if(t&&!t.deletedAt&&t.assignee)add(t.clientId,t.assignee,'tarefa atribuída a ela')});
+    return m;
+  }
   function renderClientsApp(){
     const app=document.getElementById('cliApp');if(!app)return;const u=ui.c,t=today();
     const all=(data.clients||[]).filter(Boolean),infos=new Map(all.map(c=>[String(c.id),clientInfo(c)]));
@@ -3062,7 +3074,8 @@ ${edit?(f.installmentLabel?`<p class="muted" style="font-size:13px">Parte de um 
     const month=c=>{const d=parseDay(c.createdAt)||parseDay(c.date);return d&&d.getMonth()===t.getMonth()&&d.getFullYear()===t.getFullYear()};
     const K={novos:month,processo:c=>infos.get(String(c.id)).act.length>0,vencido:c=>infos.get(String(c.id)).overdue>0,incompleto:c=>infos.get(String(c.id)).missing.length>0};
     const q=lower(u.q).replace(/[.\-\s()]/g,'');
-    let list=all.filter(c=>(!u.status||(c.status||'Ativo')===u.status)&&(!u.area||c.area===u.area)&&(!u.kpi||K[u.kpi](c))&&(!q||[c.name,c.phone,c.cpf,c.email].some(v=>lower(v).replace(/[.\-\s()]/g,'').includes(q))));
+    const SH=sharedMap(),PT=partnersList();if(u.partner&&!PT.some(x=>lower(x.email)===lower(u.partner)))u.partner='';
+    let list=all.filter(c=>(!u.status||(c.status||'Ativo')===u.status)&&(!u.area||c.area===u.area)&&(!u.kpi||K[u.kpi](c))&&(!u.partner||((SH.get(String(c.id))||{})[lower(u.partner)]))&&(!q||[c.name,c.phone,c.cpf,c.email].some(v=>lower(v).replace(/[.\-\s()]/g,'').includes(q))));
     const sorters={name:(a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'),recent:(a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')),money:(a,b)=>infos.get(String(b.id)).open-infos.get(String(a.id)).open,deadline:(a,b)=>((infos.get(String(a.id)).dl||{date:new Date(9e15)}).date-(infos.get(String(b.id)).dl||{date:new Date(9e15)}).date)};
     list.sort(sorters[u.sort]||sorters.name);
     const cnt=f=>active.filter(f).length;
@@ -3070,6 +3083,7 @@ ${edit?(f.installmentLabel?`<p class="muted" style="font-size:13px">Parte de um 
       const tags=[c.area?tag(esc(c.area)):'',(c.status||'Ativo')==='Inativo'?tag('Inativo'):'',i.act.length?tag(`⚖ ${i.act.length} processo${i.act.length>1?'s':''}`):'',
         i.dl?tag(`⏳ prazo ${countdown(i.dl.date)}`,days(i.dl.date)<=3?C.bad:C.warn):'',i.overdue?tag('⚠ '+money(i.overdue)+' vencido',C.bad):i.open?tag(money(i.open)+' a receber',C.warn):'',
         (window.kalinyDupIds&&window.kalinyDupIds().has(String(c.id)))?`<span class="k-tag" data-k-dup="1" title="Há outro cadastro com o mesmo CPF ou nome" style="background:#fbf0dc;color:#a8741a;cursor:pointer">⚠ cadastro repetido — juntar</span>`:'',
+        ...Object.values(SH.get(String(c.id))||{}).map(x=>`<span class="k-tag" data-k-shared="1" title="${esc('Compartilhado com '+x.name+': '+[...x.why].join(', '))}" style="background:#f3e6dc;color:#7e5240">🤝 ${esc(firstName(x.name))}</span>`),
         i.missing.length?`<span class="k-tag" title="Para gerar procuração e declarações, complete o cadastro" style="background:#eef2f7;color:#41658a">📝 falta ${esc(i.missing.join(', '))}</span>`:''].join('');
       return `<div class="k-row"><div class="k-av">${esc(initials(c.name))}</div><div class="k-main"><b data-k-open-client="${id}">${esc(c.name||'Sem nome')}</b><div class="k-meta">${[c.phone?esc(typeof formatBrazilPhone==='function'?formatBrazilPhone(c.phone):c.phone):'sem telefone',c.cpf?'CPF '+esc(c.cpf):'',c.city?esc(c.city):''].filter(Boolean).join(' · ')}</div><div class="k-tags">${tags}</div></div>
 <div class="k-act"><button class="k-ic" type="button" data-k-open-client="${id}">Ficha</button>${wa?`<a class="k-ic" href="https://wa.me/${wa}" target="_blank" rel="noopener" title="Abrir conversa no WhatsApp">💬</a>`:''}<button class="k-ic" type="button" data-k-edit-client="${id}" title="Editar cadastro">✎</button><button class="k-ic" type="button" data-k-new-proc="${id}" title="Novo processo">+ Processo</button><button class="k-ic" type="button" data-k-new-fin="${id}" title="Novo lançamento financeiro">+ R$</button><button class="k-ic" type="button" data-k-proc-doc="${id}" title="Gerar procuração">📄</button><button class="k-ic" type="button" data-k-del-client="${id}" title="Excluir cadastro">🗑</button></div></div>`}).join('');
@@ -3077,8 +3091,9 @@ ${edit?(f.installmentLabel?`<p class="muted" style="font-size:13px">Parte de um 
     app.innerHTML=`<style>${css}</style>
 <div class="k-kpis">${kpi('c','','Clientes ativos',active.length,all.length-active.length?(all.length-active.length)+' inativo(s)':'')}${kpi('c','novos','Novos no mês',cnt(month),MONTHS_FULL[t.getMonth()])}${kpi('c','processo','Com processo ativo',cnt(K.processo),'')}${kpi('c','vencido','Com valor vencido',cnt(K.vencido),cnt(K.vencido)?'cobrar':'nenhum')}${kpi('c','incompleto','Cadastro incompleto',cnt(K.incompleto),'faltam dados para documentos')}</div>
 <div class="k-bar">${[['Ativo','Ativos'],['Inativo','Inativos'],['','Todos']].map(([v,l])=>`<button class="k-chip ${u.status===v?'on':''}" type="button" data-k-cstatus="${v}">${l}</button>`).join('')}<span style="width:8px"></span>${['',...AREAS].map(a=>`<button class="k-chip ${u.area===a?'on':''}" type="button" data-k-carea="${esc(a)}">${a||'Todas as áreas'}</button>`).join('')}</div>
-<div class="k-bar k-wrap"><input class="k-search" id="kcSearch" placeholder="Buscar por nome, telefone, CPF ou e-mail" value="${esc(u.q)}"><select class="k-sel" id="kcSort"><option value="name" ${u.sort==='name'?'selected':''}>Ordem: nome A–Z</option><option value="recent" ${u.sort==='recent'?'selected':''}>Mais recentes</option><option value="deadline" ${u.sort==='deadline'?'selected':''}>Prazo mais próximo</option><option value="money" ${u.sort==='money'?'selected':''}>Mais valores a receber</option></select>${u.q||u.area||u.kpi||u.status!=='Ativo'?'<button class="k-chip" type="button" data-k-cclear>✕ Limpar</button>':''}</div>
-${incompleteTip}<div class="k-group"><span>${list.length} cliente${list.length===1?'':'s'}</span><span></span></div>${rows||`<div class="k-empty">${all.length?'Nenhum cliente com esses filtros.':'Nenhum cliente ainda. Clique em <b>+ Novo cliente</b> para começar.'}</div>`}`;
+${PT.length?`<div class="k-bar">${PT.map(x=>{const n=all.filter(c=>(SH.get(String(c.id))||{})[lower(x.email)]).length;return `<button class="k-chip ${lower(u.partner)===lower(x.email)?'on':''}" type="button" data-k-cpartner="${esc(x.email)}">🤝 Compartilhados com ${esc(firstName(x.name))} (${n})</button>`}).join('')}</div>`:''}
+<div class="k-bar k-wrap"><input class="k-search" id="kcSearch" placeholder="Buscar por nome, telefone, CPF ou e-mail" value="${esc(u.q)}"><select class="k-sel" id="kcSort"><option value="name" ${u.sort==='name'?'selected':''}>Ordem: nome A–Z</option><option value="recent" ${u.sort==='recent'?'selected':''}>Mais recentes</option><option value="deadline" ${u.sort==='deadline'?'selected':''}>Prazo mais próximo</option><option value="money" ${u.sort==='money'?'selected':''}>Mais valores a receber</option></select>${u.q||u.area||u.kpi||u.partner||u.status!=='Ativo'?'<button class="k-chip" type="button" data-k-cclear>✕ Limpar</button>':''}</div>
+${incompleteTip}${u.partner?(()=>{const x=PT.find(y=>lower(y.email)===lower(u.partner));return `<div class="k-tip">🤝 Estes são os clientes que <b>${esc(x?x.name:u.partner)}</b> enxerga no painel dela${u.status==='Ativo'?' (só os ativos — toque em <b>Todos</b> para ver também os inativos)':''}. Passe o dedo ou o mouse no selo 🤝 para ver o motivo de cada um.</div>`})():''}<div class="k-group"><span>${list.length} cliente${list.length===1?'':'s'}</span><span></span></div>${rows||`<div class="k-empty">${all.length?'Nenhum cliente com esses filtros.':'Nenhum cliente ainda. Clique em <b>+ Novo cliente</b> para começar.'}</div>`}`;
     const s=app.querySelector('#kcSearch');s.addEventListener('input',()=>{u.q=s.value;saveUi();clearTimeout(renderClientsApp.t);renderClientsApp.t=setTimeout(()=>{renderClientsApp();const n=document.getElementById('kcSearch');n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)});
     app.querySelector('#kcSort').onchange=e=>{u.sort=e.target.value;saveUi();renderClientsApp()};
   }
@@ -3135,12 +3150,13 @@ ${incompleteTip}<div class="k-group"><span>${list.length} cliente${list.length==
     p.status=PSTATUS[to];p.updated=iso(today());save();snack(`Processo movido para "${PSTATUS[to]}"`,()=>{p.status=before;save()});
   }
   document.addEventListener('click',ev=>{
-    const t=ev.target.closest&&ev.target.closest('[data-k-kpi],[data-k-cstatus],[data-k-carea],[data-k-cclear],[data-k-pclear],[data-k-view],[data-k-open-client],[data-k-edit-client],[data-k-new-proc],[data-k-new-fin],[data-k-proc-doc],[data-k-open-proc],[data-k-calc],[data-k-move],[data-k-edit-proc],[data-k-done],[data-k-status]');
+    const t=ev.target.closest&&ev.target.closest('[data-k-kpi],[data-k-cstatus],[data-k-carea],[data-k-cclear],[data-k-cpartner],[data-k-pclear],[data-k-view],[data-k-open-client],[data-k-edit-client],[data-k-new-proc],[data-k-new-fin],[data-k-proc-doc],[data-k-open-proc],[data-k-calc],[data-k-move],[data-k-edit-proc],[data-k-done],[data-k-status]');
     if(!t)return;const d=t.dataset;ev.preventDefault();
     if(d.kKpi){const [sc,k]=d.kKpi.split(':');ui[sc].kpi=ui[sc].kpi===k?'':k;if(sc==='p'&&ui.p.view==='board')ui.p.view='list'}
     else if('kCstatus' in d)ui.c.status=d.kCstatus;
     else if('kCarea' in d)ui.c.area=d.kCarea;
-    else if('kCclear' in d)Object.assign(ui.c,{q:'',area:'',kpi:'',status:'Ativo'});
+    else if('kCclear' in d)Object.assign(ui.c,{q:'',area:'',kpi:'',status:'Ativo',partner:''});
+    else if('kCpartner' in d)ui.c.partner=lower(ui.c.partner)===lower(d.kCpartner)?'':d.kCpartner;
     else if('kPclear' in d)Object.assign(ui.p,{q:'',area:'',kpi:'',client:''});
     else if(d.kView)ui.p.view=d.kView;
     else if(d.kOpenClient)return viewClient(d.kOpenClient);
@@ -5637,6 +5653,70 @@ ${cr.waiting.length&&cr.part?`<div class="form-actions" style="margin-top:10px">
 (function(){
   document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-page]');if(!b||!b.closest('.dash-nav,#mobileDrawer,aside,nav'))return;
     const m=document.getElementById('modal');if(m&&m.classList.contains('show')&&m.classList.contains('kg-cpage')){try{closeModal()}catch(err){m.classList.remove('show')}}},true);
+})();
+</script>
+<script>
+/* V145.81 — "+ Novo cliente" dentro dos formulários (lançamento, processo, agenda…): cadastra sem fechar a janela e já seleciona o cliente. */
+(function(){
+  const AREAS=['Cível','Família e Sucessões','Consumidor','Previdenciário','Imobiliário'];
+  const isCollab=()=>typeof session!=='undefined'&&session&&session.role==='colaboradora';
+  const esc2=v=>String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const css=`.nc-link{display:block;align-self:flex-start;margin-right:auto;text-align:left;background:none;border:0;padding:6px 0 0;color:#7E5240;font-weight:600;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.nc-box{grid-column:1/-1;border:1px solid #E4D3C5;background:#FBF7F3;border-radius:12px;padding:12px;margin-top:8px}
+.nc-box .nc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nc-box label{font-size:12px;color:#5F4D42;display:block;margin-bottom:3px;text-transform:none;letter-spacing:0}
+.nc-box input,.nc-box select{width:100%;box-sizing:border-box;border:1px solid #E4D3C5;border-radius:10px;padding:10px 12px;background:#fff;font:inherit;font-size:15px;color:#3D2B22;outline:none}.nc-box input:focus,.nc-box select:focus{border-color:#8E5F48;box-shadow:0 0 0 3px rgba(142,95,72,.15)}.nc-box .nc-full{grid-column:1/-1}.nc-box .nc-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.nc-box .nc-msg{font-size:12px;color:#5F4D42;margin-top:6px}
+@media(max-width:700px){.nc-box .nc-grid{grid-template-columns:1fr}}`;
+  function ensureCss(){if(document.getElementById('ncCss'))return;const st=document.createElement('style');st.id='ncCss';st.textContent=css;document.head.appendChild(st)}
+  function enhance(root){
+    if(isCollab()||!root)return;
+    root.querySelectorAll('select[name="clientId"]').forEach(sel=>{
+      if(sel.dataset.nc||sel.closest('#clientForm'))return;sel.dataset.nc='1';ensureCss();
+      const field=sel.closest('.field')||sel.parentElement;
+      const btn=document.createElement('button');btn.type='button';btn.className='nc-link';btn.textContent='+ Novo cliente';btn.dataset.ncOpen='1';
+      sel.insertAdjacentElement('afterend',btn);
+      const box=document.createElement('div');box.className='nc-box';box.hidden=true;
+      box.innerHTML=`<b style="font-size:14px">Cadastrar cliente novo</b><div class="nc-msg">O resto do cadastro (endereço, RG…) dá para completar depois em Clientes.</div><div class="nc-grid" style="margin-top:8px">
+<div class="nc-full"><label>Nome completo *</label><input data-nc="name" autocomplete="off"></div>
+<div><label>Telefone</label><input data-nc="phone" inputmode="tel" autocomplete="off"></div>
+<div><label>CPF</label><input data-nc="cpf" inputmode="numeric" autocomplete="off"></div>
+<div class="nc-full"><label>Área</label><select data-nc="area">${AREAS.map(a=>`<option>${a}</option>`).join('')}</select></div></div>
+<div class="nc-act"><button type="button" class="d-btn" data-nc-save="1">Cadastrar e usar</button><button type="button" class="d-btn light" data-nc-cancel="1">Cancelar</button></div>`;
+      // dentro de uma grade de formulário, a caixa ocupa a linha inteira logo depois do campo
+      (field&&field.parentElement?field:sel).insertAdjacentElement('afterend',box);
+      btn.onclick=()=>{box.hidden=!box.hidden;if(!box.hidden){const n=box.querySelector('[data-nc="name"]');n.focus();n.scrollIntoView({block:'nearest'})}};
+      box.querySelector('[data-nc-cancel]').onclick=()=>{box.hidden=true;sel.focus()};
+      box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();box.querySelector('[data-nc-save]').click()}});
+      box.querySelector('[data-nc-save]').onclick=async ev=>{
+        const b=ev.currentTarget,v=k=>String(box.querySelector(`[data-nc="${k}"]`).value||'').trim();
+        const name=v('name');if(!name){toast('Informe o nome do cliente');box.querySelector('[data-nc="name"]').focus();return}
+        if(!Array.isArray(data.clients))data.clients=[];
+        const dg=x=>String(x||'').replace(/\D/g,''),nn=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim(),cpf=dg(v('cpf'));
+        const same=data.clients.find(c=>c&&((cpf.length===11&&dg(c.cpf)===cpf)||nn(c.name)===nn(name)));
+        if(same){
+          if(confirm(`Já existe o cliente "${same.name}".\n\nOK = usar esse cadastro\nCancelar = criar outro mesmo assim`)){pick(String(same.id),same.name);return}
+        }
+        const client={id:'cli_'+Date.now()+'_'+Math.random().toString(36).slice(2,7),name,phone:v('phone'),email:'',area:v('area')||'Cível',cpf:v('cpf'),cep:'',street:'',number:'',complement:'',neighborhood:'',city:'',state:'PR',status:'Ativo',notes:'',date:new Date().toLocaleDateString('pt-BR'),createdAt:new Date().toISOString()};
+        b.disabled=true;const old=b.textContent;b.textContent='Salvando…';
+        let ok=false;try{ok=await saveClientRemote(client,true)}catch(e){console.warn('Novo cliente:',e)}
+        b.disabled=false;b.textContent=old;
+        if(!ok){toast('Não foi possível salvar na planilha. Confira a internet e tente de novo.');return}
+        data.clients.push(client);try{linkAppointmentsToClients()}catch(e){}
+        try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
+        pick(client.id,client.name);toast('Cliente cadastrado ✓ — já selecionado no lançamento');
+        setTimeout(()=>{try{renderClients()}catch(e){}},0);
+      };
+      function pick(id,name){
+        // adiciona o cliente em todas as listas de cliente abertas na janela e seleciona nesta
+        root.querySelectorAll('select[name="clientId"]').forEach(s=>{if(![...s.options].some(o=>o.value===id)){const o=document.createElement('option');o.value=id;o.textContent=name;const after=[...s.options].find(o2=>o2.value&&String(o2.textContent).localeCompare(name,'pt-BR')>0);s.insertBefore(o,after||null)}});
+        sel.value=id;sel.dispatchEvent(new Event('change',{bubbles:true}));sel.dispatchEvent(new Event('input',{bubbles:true}));
+        box.hidden=true;box.querySelectorAll('input').forEach(i=>i.value='');
+      }
+    });
+  }
+  function start(){const mb=document.getElementById('modalBody');if(!mb)return;enhance(mb);new MutationObserver(()=>enhance(mb)).observe(mb,{childList:true,subtree:true})}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+  window.kalinyNovoCliente={enhance};
 })();
 </script>
 <script src="assets/panel-ui.js?v=145.78"></script>
