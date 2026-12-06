@@ -3,6 +3,7 @@
 // Uso: const srv = require('./harness')(caminhoDoCodeGs);  srv.ctx.doPost({parameter:{...}}).s
 // Nada aqui é segredo: o Code.gs (privado) é lido de fora do repositório.
 'use strict';
+const path = require('path');
 const vm = require('vm'), fs = require('fs'), crypto = require('crypto');
 
 const TZ = 'America/Sao_Paulo';
@@ -159,7 +160,10 @@ function makeCalendar() {
 
 module.exports = function harness(codePath, opts) {
   opts = opts || {};
-  const code = fs.readFileSync(codePath, 'utf8');
+  // Code.gs + os outros arquivos .js da mesma pasta (o Apps Script junta todos no mesmo escopo)
+  const dir = path.dirname(codePath), extra = fs.readdirSync(dir).filter(f => f.endsWith('.js') && path.join(dir, f) !== codePath).sort();
+  const code = [fs.readFileSync(codePath, 'utf8')].concat(extra.map(f => fs.readFileSync(path.join(dir, f), 'utf8'))).join('\n;\n');
+  const fetches = []; let fetchHandler = opts.fetch || null;
   const props = {}, cache = {}, cacheExp = {}, mails = [], triggers = [], logs = [];
   const ss = {}; const openSS = i => ss[i] || (ss[i] = makeSpreadsheet(i));
   const drive = makeDrive(c => { /* cópia de planilha (backup) */ });
@@ -209,6 +213,8 @@ module.exports = function harness(codePath, opts) {
     ContentService: { MimeType: { JSON: 'application/json', JAVASCRIPT: 'application/javascript', TEXT: 'text/plain' }, createTextOutput: s => { const o = { s: String(s == null ? '' : s), mime: 'text/plain', setMimeType(m) { o.mime = m; return o; }, getContent: () => o.s }; return o; } },
     HtmlService: { createHtmlOutput: s => ({ s: String(s || ''), setTitle() { return this; }, setXFrameOptionsMode() { return this; }, getContent() { return this.s; } }), XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' } },
     Utilities, MailApp, GmailApp: { sendEmail: MailApp.sendEmail },
+    UrlFetchApp: { fetch(url, o) { o = o || {}; fetches.push({ url, o, body: (() => { try { return JSON.parse(o.payload); } catch (e) { return o.payload; } })() }); if (!fetchHandler) throw new Error('UrlFetchApp: sem simulador para ' + url);
+      const r = fetchHandler(url, o, fetches[fetches.length - 1].body) || {}; const txt = typeof r.body === 'string' ? r.body : JSON.stringify(r.body || {}); return { getResponseCode: () => r.code || 200, getContentText: () => txt }; } },
     DriveApp: drive.DriveApp, CalendarApp: calendar.CalendarApp,
     ScriptApp: { getProjectTriggers: () => triggers.slice(), newTrigger: trigger, deleteTrigger: t => { const i = triggers.indexOf(t); if (i >= 0) triggers.splice(i, 1); }, getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TESTE/exec' }), getScriptId: () => 'script-teste' },
     Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp, Error, TypeError, Map, Set, Promise, parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent, escape, unescape,
@@ -220,7 +226,7 @@ module.exports = function harness(codePath, opts) {
   if (SSID) { openSS(SSID); drive.makeFile('Planilha do escritório', drive.blob('planilha', 'application/vnd.google-apps.spreadsheet', 'Planilha'), null)._f.id = SSID; }
   if (SSID) { const f = Object.values(drive.files).find(x => x._f.id === SSID); if (f) { delete drive.files[f._f.id]; drive.files[SSID] = f; } }
   return {
-    ctx, props, cache, mails, triggers, logs, drive, calendar,
+    ctx, props, cache, mails, triggers, logs, drive, calendar, fetches, set fetch(h) { fetchHandler = h; },
     spreadsheet: () => openSS(SSID), sheet: n => openSS(SSID).getSheetByName(n),
     call(method, params) { const out = method === 'POST' ? ctx.doPost({ parameter: params, postData: { contents: '' } }) : ctx.doGet({ parameter: params }); let s = out.s.trim(); const cb = params && params.callback; if (cb && s.startsWith(cb + '(')) s = s.slice(cb.length + 1).replace(/\);?\s*$/, ''); return JSON.parse(s); },
   };
