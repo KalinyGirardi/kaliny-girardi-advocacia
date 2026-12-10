@@ -1487,7 +1487,7 @@ window.openContractEditor=window.openContractEditor||openContractEditor;
    Regras: vence a alteração mais recente (updatedAt); exclusões viram marcação (deletedAt);
    resposta vazia ou com erro do servidor nunca apaga dados deste navegador. */
 (function(){
-  const VERSION='V145.82';
+  const VERSION='V145.83';
   const META_KEY='kaliny_sync_meta_v1';
   const COLLECTIONS=['processes','finance','notes','calcHistory','previdenciario','documents','tasks','agenda'];
   const IS_COLLAB=(typeof session!=='undefined'&&session&&session.role==='colaboradora'),COLLAB_PUSH=new Set(['finance','tasks']);let warnedForbidden=false;
@@ -5747,6 +5747,71 @@ ${cr.waiting.length&&cr.part?`<div class="form-actions" style="margin-top:10px">
   function start(){const mb=document.getElementById('modalBody');if(!mb)return;enhance(mb);new MutationObserver(()=>enhance(mb)).observe(mb,{childList:true,subtree:true})}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
   window.kalinyNovoCliente={enhance};
+})();
+</script>
+<script>
+/* V145.83 — Aniversários dos clientes no Dashboard, com mensagem pronta no WhatsApp. */
+(function(){
+  const SENT_KEY='kaliny_aniv_enviados_v1',AHEAD=15,BACK=3;
+  const esc3=v=>String(v==null?'':v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const css=`#anivOverview .an-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(75,52,37,.08)}#anivOverview .an-row:last-child{border-bottom:0}
+#anivOverview .an-dia{flex:0 0 52px;text-align:center;border-radius:10px;background:#F6F1EB;padding:5px 0;line-height:1.1}#anivOverview .an-dia b{display:block;font-size:18px;color:#3D2B22}#anivOverview .an-dia small{font-size:11px;color:#6B574B;text-transform:uppercase}
+#anivOverview .an-hoje .an-dia{background:#8E5F48}#anivOverview .an-hoje .an-dia b,#anivOverview .an-hoje .an-dia small{color:#fff}
+#anivOverview .an-nome{flex:1;min-width:0}#anivOverview .an-nome b{display:block;color:#3D2B22;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}#anivOverview .an-nome small{color:#6B574B;font-size:12px}
+#anivOverview .an-wa{white-space:nowrap;font-size:13px;padding:8px 12px}#anivOverview .an-ok{font-size:12px;color:#2f6b47;white-space:nowrap}#anivOverview .an-dica{font-size:12px;color:#6B574B;padding-top:8px}
+@media(max-width:560px){#anivOverview .an-row{flex-wrap:wrap}#anivOverview .an-nome b{white-space:normal}#anivOverview .an-wa{flex:1 0 100%;text-align:center;margin-left:62px;flex-basis:calc(100% - 62px)}#anivOverview .an-ok{margin-left:62px}}`;
+  function ensureCss(){if(document.getElementById('anCss'))return;const st=document.createElement('style');st.id='anCss';st.textContent=css;document.head.appendChild(st)}
+  const sent=()=>{try{return JSON.parse(localStorage.getItem(SENT_KEY)||'{}')||{}}catch(e){return {}}};
+  function markSent(id,y){try{const s=sent();s[id]=y;localStorage.setItem(SENT_KEY,JSON.stringify(s))}catch(e){}}
+  const at0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  /* próxima ocorrência (ou recente, até BACK dias atrás) do aniversário; 29/02 vira 28/02 em ano comum */
+  function occurrence(iso,today){
+    const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));if(!m)return null;
+    const by=+m[1],bm=+m[2]-1,bd=+m[3];if(!(bm>=0&&bm<12&&bd>=1&&bd<=31))return null;
+    const mk=y=>{const last=new Date(y,bm+1,0).getDate();return new Date(y,bm,Math.min(bd,last))};
+    const t=at0(today);let d=mk(t.getFullYear());
+    let diff=Math.round((d-t)/864e5);
+    if(diff<-BACK){d=mk(t.getFullYear()+1);diff=Math.round((d-t)/864e5)}
+    return {date:d,diff,age:by>1900?d.getFullYear()-by:null};
+  }
+  function firstName(n){return String(n||'').trim().split(/\s+/)[0]||''}
+  function text(c,diff){
+    const n=firstName(c.name);
+    if(diff<0)return `Olá, ${n}! 🎉 Passando para desejar um feliz aniversário, mesmo que um pouquinho atrasado! Que este novo ano seja repleto de saúde, paz e muitas conquistas. Um grande abraço!\n\nKaliny Girardi Advocacia`;
+    return `Olá, ${n}! 🎉 Hoje é o seu dia, e eu não poderia deixar de desejar um feliz aniversário! Que este novo ano seja repleto de saúde, paz e muitas conquistas. Um grande abraço!\n\nKaliny Girardi Advocacia`;
+  }
+  function waNumber(phone){let n=String(phone||'').replace(/\D/g,'');if(n.length===10||n.length===11)n='55'+n;return n.length>=12?n:''}
+  function list(today){
+    const out=[];(data.clients||[]).forEach(c=>{if(!c||c.deletedAt||!c.birthDate)return;const o=occurrence(c.birthDate,today);if(!o||o.diff>AHEAD)return;out.push({c,...o})});
+    const rk=x=>x.diff===0?0:x.diff<0?1:2;return out.sort((a,b)=>rk(a)-rk(b)||a.diff-b.diff||String(a.c.name).localeCompare(String(b.c.name),'pt-BR'));
+  }
+  function render(){
+    const grid=document.querySelector('#page-overview .dash-grid2');if(!grid||typeof data==='undefined')return;ensureCss();
+    let box=document.getElementById('anivOverview');
+    if(!box){const ref=document.getElementById('tmOverview');const html=`<div class="d-panel" id="anivOverview"><div class="d-panel-head"><h2>🎂 Aniversários</h2><span class="eyebrow">Próximos ${AHEAD} dias</span></div><div class="an-body"></div></div>`;
+      if(ref)ref.insertAdjacentHTML('afterend',html);else grid.insertAdjacentHTML('afterbegin',html);box=document.getElementById('anivOverview')}
+    const today=new Date(),y=today.getFullYear(),s=sent(),items=list(today);
+    const all=(data.clients||[]).filter(c=>c&&!c.deletedAt),semData=all.filter(c=>!c.birthDate).length;
+    const row=({c,date,diff,age})=>{
+      const wa=waNumber(c.phone),ok=s[c.id]===date.getFullYear(),act=diff<=0;
+      const quando=diff===0?'hoje':diff===1?'amanhã':diff<0?(diff===-1?'foi ontem':'foi há '+(-diff)+' dias'):'em '+diff+' dias';
+      const btn=!act?'':ok?`<span class="an-ok">✓ Mensagem enviada</span>`:wa?`<a class="d-btn an-wa" href="https://wa.me/${wa}?text=${encodeURIComponent(text(c,diff))}" target="_blank" rel="noopener" data-an-sent="${esc3(c.id)}" data-an-year="${date.getFullYear()}">💬 Enviar no WhatsApp</a>`:`<span class="an-ok" style="color:#8b3f35">Sem telefone</span>`;
+      return `<div class="an-row${diff===0?' an-hoje':''}"><div class="an-dia"><b>${date.getDate()}</b><small>${MESES[date.getMonth()]}</small></div><div class="an-nome"><b data-an-open="${esc3(c.id)}" title="Abrir ficha">${esc3(c.name)}</b><small>${diff===0?'🎉 ':''}${quando}${age?` · faz ${age} anos`:''}</small></div>${btn}</div>`;
+    };
+    box.querySelector('.an-body').innerHTML=(items.length?items.map(row).join(''):'<div class="muted" style="padding:6px 0">Nenhum aniversário nos próximos dias.</div>')
+      +(semData?`<div class="an-dica">${semData} ${semData===1?'cliente está':'clientes estão'} sem data de nascimento no cadastro.</div>`:'');
+  }
+  document.addEventListener('click',e=>{
+    const a=e.target.closest&&e.target.closest('[data-an-sent]');
+    if(a){markSent(a.dataset.anSent,+a.dataset.anYear);setTimeout(render,300);return}
+    const o=e.target.closest&&e.target.closest('[data-an-open]');
+    if(o&&typeof window.viewClient==='function')window.viewClient(o.dataset.anOpen);
+  });
+  const oRender=window.renderAll;
+  if(typeof oRender==='function')window.renderAll=function(){const r=oRender.apply(this,arguments);try{render()}catch(e){console.warn('Aniversários:',e)}return r};
+  window.kalinyAniversarios={render,occurrence,text};
+  try{render()}catch(e){}
 })();
 </script>
 <script src="assets/panel-ui.js?v=145.78"></script>
